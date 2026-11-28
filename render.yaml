@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: youtube-mcp
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    envVars:
+      - key: MCP_SECRET
+        sync: false
