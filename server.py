@@ -263,6 +263,10 @@ if __name__ == "__main__":
         mcp.settings.port = int(os.environ.get("PORT", "7860"))
         mcp.settings.streamable_http_path = f"/{secret}/mcp"
         mcp.settings.stateless_http = True
+        # Host-header (DNS-rebinding) check only allows localhost by default, which
+        # rejects the public cloud hostname with 421. The secret path is the guard here.
+        from mcp.server.transport_security import TransportSecuritySettings
+        mcp.settings.transport_security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
         mcp.run(transport="streamable-http")
     else:
         mcp.run()
