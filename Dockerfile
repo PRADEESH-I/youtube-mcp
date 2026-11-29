@@ -10,7 +10,7 @@ RUN curl -fsSL -o /wgcf https://github.com/ViRb3/wgcf/releases/download/v2.3.1/w
 # --- final image
 FROM python:3.12-slim-bookworm
 
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 
 # Deno: lets yt-dlp solve YouTube's JavaScript challenges
@@ -29,6 +29,6 @@ WORKDIR /home/user/app
 COPY --chown=user server.py start.sh ./
 
 ENV MCP_TRANSPORT=http PORT=7860 PYTHONUNBUFFERED=1 \
-    YT_MODES=ipv4,pot,warp,cookies
+    YT_MODES=warp,pot,cookies,ipv4
 EXPOSE 7860
 CMD ["sh", "/home/user/app/start.sh"]

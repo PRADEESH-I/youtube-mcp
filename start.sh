@@ -4,6 +4,9 @@
 # 1) PO token provider (bgutil) on 127.0.0.1:4416
 if [ -f /opt/bgutil/build/main.js ]; then
   (cd /opt/bgutil && node build/main.js --port 4416 > /tmp/pot.log 2>&1 &)
+else
+  echo "bgutil main.js not found; contents of /opt/bgutil:" > /tmp/pot.log
+  ls -la /opt/bgutil /opt/bgutil/build >> /tmp/pot.log 2>&1
 fi
 
 # 2) Cloudflare WARP as a local SOCKS5 proxy on 127.0.0.1:40000 (userspace, no root)

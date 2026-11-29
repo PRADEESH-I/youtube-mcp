@@ -311,7 +311,16 @@ def youtube_transcript(video: str, lang: str = "en", start_char: int = 0,
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
             track = _pick_track(info, lang)
-            raw = ydl.urlopen(track[2]).read().decode("utf-8") if track else None
+            raw = None
+            if track:
+                for attempt in range(3):          # 429s are often temporary
+                    try:
+                        raw = ydl.urlopen(track[2]).read().decode("utf-8")
+                        break
+                    except Exception as e:  # noqa: BLE001
+                        if "429" not in str(e) or attempt == 2:
+                            raise
+                        time.sleep(3 * (attempt + 1))
             return info, track, raw
 
     info, track, raw = _with_modes(run)
@@ -438,6 +447,11 @@ def youtube_diagnose(video: str = "jNQXAC9IVRw") -> str:
               "pot_server_running": _port_open(4416), "warp_proxy_running": _port_open(40000),
               "cookies_present": _cookie_file() is not None, "data_api_key_set": bool(API_KEY),
               "modes": {}}
+    for name in ("pot", "warp"):
+        p = f"/tmp/{name}.log"
+        if os.path.exists(p):
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                report[f"{name}_log_tail"] = fh.read()[-800:]
     if report["warp_proxy_running"]:
         try:
             with yt_dlp.YoutubeDL({**BASE_OPTS, "proxy": WARP_PROXY}) as ydl:
