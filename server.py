@@ -290,6 +290,56 @@ def _pick_track(info: dict, lang: str):
     return None
 
 
+CAPTION_CLIENTS = [None, "tv", "mweb", "android_vr", "web_safari"]
+
+
+def _with_client(opts: dict, client: Optional[str]) -> dict:
+    if not client:
+        return opts
+    ea = {k: dict(v) for k, v in (opts.get("extractor_args") or {}).items()}
+    ea.setdefault("youtube", {})["player_client"] = [client]
+    return {**opts, "extractor_args": ea}
+
+
+def _fetch_captions(url: str, lang: str, opts: dict, report: Optional[dict] = None):
+    """Get (info, track, raw_json3). Caption files often answer 429 unless a
+    PO token is present; some player clients don't need one, so try several."""
+    last_err: Optional[Exception] = None
+    first_info = None
+    for client in CAPTION_CLIENTS:
+        try:
+            with yt_dlp.YoutubeDL(_with_client(opts, client)) as ydl:
+                info = ydl.extract_info(url, download=False)
+                first_info = first_info or info
+                track = _pick_track(info, lang)
+                if not track:
+                    if report is not None:
+                        report[client or "default"] = "no captions listed"
+                    if client is None:
+                        return info, None, None    # video has no captions at all
+                    continue
+                for attempt in range(2):
+                    try:
+                        raw = ydl.urlopen(track[2]).read().decode("utf-8")
+                        if report is not None:
+                            report[client or "default"] = "OK"
+                        return info, track, raw
+                    except Exception as e:  # noqa: BLE001
+                        last_err = e
+                        if "429" not in str(e):
+                            raise
+                        time.sleep(2)
+                if report is not None:
+                    report[client or "default"] = "429"
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            if report is not None:
+                report[client or "default"] = f"FAIL {str(e)[:80]}"
+    if first_info is not None and last_err is None:
+        return first_info, None, None          # genuinely no captions
+    raise last_err or RuntimeError("caption fetch failed")
+
+
 @mcp.tool()
 def youtube_transcript(video: str, lang: str = "en", start_char: int = 0,
                        max_chars: int = 40000, timestamps: bool = True) -> str:
@@ -308,20 +358,7 @@ def youtube_transcript(video: str, lang: str = "en", start_char: int = 0,
     url = _url(video)
 
     def run(opts):
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-            track = _pick_track(info, lang)
-            raw = None
-            if track:
-                for attempt in range(3):          # 429s are often temporary
-                    try:
-                        raw = ydl.urlopen(track[2]).read().decode("utf-8")
-                        break
-                    except Exception as e:  # noqa: BLE001
-                        if "429" not in str(e) or attempt == 2:
-                            raise
-                        time.sleep(3 * (attempt + 1))
-            return info, track, raw
+        return _fetch_captions(url, lang, opts)
 
     info, track, raw = _with_modes(run)
     if not track:
@@ -471,15 +508,13 @@ def youtube_diagnose(video: str = "jNQXAC9IVRw") -> str:
             with yt_dlp.YoutubeDL({**BASE_OPTS, **_mode_opts(mode)}) as ydl:
                 info = ydl.extract_info(url, download=False)
                 r["info"] = "OK"
-                track = _pick_track(info, "en")
-                if track:
-                    try:
-                        ydl.urlopen(track[2]).read(2000)
-                        r["captions"] = "OK"
-                    except Exception as e:  # noqa: BLE001
-                        r["captions"] = f"FAIL {str(e)[:120]}"
-                else:
-                    r["captions"] = "video has no captions"
+                per_client: dict = {}
+                try:
+                    _, track, _ = _fetch_captions(url, "en", {**BASE_OPTS, **_mode_opts(mode)}, per_client)
+                    r["captions"] = "OK" if track else "video has no captions"
+                except Exception as e:  # noqa: BLE001
+                    r["captions"] = f"FAIL {str(e)[:100]}"
+                r["captions_by_client"] = per_client
                 fmts = [f for f in info.get("formats") or [] if f.get("vcodec") not in (None, "none")
                         and (f.get("height") or 0) <= 360 and f.get("protocol", "").startswith("http")
                         and f.get("url")]

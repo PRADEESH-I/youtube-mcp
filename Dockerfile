@@ -10,7 +10,7 @@ RUN curl -fsSL -o /wgcf https://github.com/ViRb3/wgcf/releases/download/v2.3.1/w
 # --- final image
 FROM python:3.12-slim-bookworm
 
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates libstdc++6 \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates libstdc++6 libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Deno: lets yt-dlp solve YouTube's JavaScript challenges
